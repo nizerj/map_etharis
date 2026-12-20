@@ -90,15 +90,35 @@
                     <i class="ph ph-arrows-out-line-horizontal" style="font-size: 1.2rem;"></i>
                 </button>
 
+                <button class="btn" id="btn-move-pins" onclick="toggleMovePinsMode()" title="Move Pins (or hold Shift + Drag)">
+                    <i class="ph ph-arrows-out-cardinal" style="font-size: 1.2rem;"></i>
+                </button>
+
                 <button class="btn" id="btn-measure" onclick="toggleMeasureMode()" title="Measure Travel">
                     <i class="ph ph-ruler" style="font-size: 1.2rem;"></i>
                 </button>
+
+                <select id="travel-pace" class="toolbar-select" onchange="updateTravelPace(this.value)"
+                    title="Travel Pace">
+                    <option value="slow">Slow (18 mi/day)</option>
+                    <option value="normal" selected>Normal (24 mi/day)</option>
+                    <option value="fast">Fast (30 mi/day)</option>
+                    <option value="mounted">Mounted (48 mi/day)</option>
+                    <option value="ship">Ship (72 mi/day)</option>
+                </select>
 
                 <div style="width: 1px; height: 30px; background: #333; margin: 0 5px;"></div>
 
                 <button class="btn btn-gold" onclick="openAddPinModal()">
                     <i class="ph ph-map-pin-plus"></i> Add Place
                 </button>
+            </div>
+
+            <div id="map-quick-search" class="map-quick-search">
+                <i class="ph ph-magnifying-glass"></i>
+                <input type="text" id="map-search-input" placeholder="Find location... (Esc to close)"
+                    oninput="renderMapSearchResults(this.value)">
+                <div id="map-search-results" class="map-search-results"></div>
             </div>
 
             <div class="map-filters">
@@ -137,12 +157,18 @@
         </div>
 
         <div id="locations-section" class="section" style="display: none;">
-            <div
-                style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--accent-red); padding-bottom: 10px; margin-bottom: 20px;">
+            <div class="locations-header">
                 <h1 class="page-title" style="border: none; margin: 0; padding: 0;">Recorded Locations</h1>
-                <button class="btn btn-gold" onclick="createNewFolder()">
-                    <i class="ph ph-folder-plus"></i> New Folder
-                </button>
+                <div class="locations-header-actions">
+                    <div class="search-input-wrap">
+                        <i class="ph ph-magnifying-glass"></i>
+                        <input type="text" id="locations-search" class="form-input search-input"
+                            placeholder="Search locations..." oninput="renderLocationsList()">
+                    </div>
+                    <button class="btn btn-gold" onclick="createNewFolder()">
+                        <i class="ph ph-folder-plus"></i> New Folder
+                    </button>
+                </div>
             </div>
 
             <div id="locations-grid"></div>
@@ -151,9 +177,6 @@
         <div id="settings-section" class="section" style="display: none;">
             <h1 class="page-title">Settings</h1>
             <div class="setup-box" style="text-align: left; margin: 0 auto;">
-                <h3>Data Management</h3>
-                <p>Save your progress locally (autosave is on), download a backup, or clear everything.</p>
-
                 <h3>Map Grid Settings</h3>
                 <p style="font-size: 0.9rem; color: #888; margin-top: -10px;">
                     Adjusting columns automatically calculates rows to keep the grid perfect (no stretching).
@@ -186,7 +209,32 @@
 
                 <hr style="border: 0; border-top: 1px solid #444; margin: 20px 0;">
 
+                <h3>Travel Scale</h3>
+                <p style="font-size: 0.9rem; color: #888; margin-top: -10px;">
+                    Used by the Measure Travel tool to calculate distance and travel days.
+                </p>
+
+                <div style="display: flex; gap: 10px; margin-bottom: 15px; align-items: flex-end;">
+                    <div style="flex: 1;">
+                        <label class="form-label">Distance per Cell</label>
+                        <input type="number" id="scale-distance" class="form-input" value="24" min="0.1" step="0.5"
+                            onchange="updateTravelScale()">
+                    </div>
+                    <div style="flex: 1;">
+                        <label class="form-label">Unit</label>
+                        <select id="scale-unit" class="form-input" onchange="updateTravelScale()">
+                            <option value="mi" selected>Miles (mi)</option>
+                            <option value="km">Kilometers (km)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <hr style="border: 0; border-top: 1px solid #444; margin: 20px 0;">
+
                 <h3>Data Management</h3>
+                <p style="font-size: 0.9rem; color: #888; margin-top: -10px;">
+                    Save your progress locally (autosave is on), download a backup, or clear everything.
+                </p>
 
                 <button class="btn" onclick="document.getElementById('setup-section').style.display='flex'"
                     style="width: 100%; margin-bottom: 10px;">
@@ -274,6 +322,13 @@
 
             <hr class="sb-hr">
 
+            <div id="view-pin-format-bar" class="fmt-toolbar" style="display: none;">
+                <button type="button" class="fmt-btn" onclick="formatField('edit-pin-desc', '**', '**')"
+                    title="Bold (Ctrl+B)"><b>B</b></button>
+                <button type="button" class="fmt-btn fmt-btn-red" onclick="formatField('edit-pin-desc', '<r>', '</r>')"
+                    title="Red Text (Ctrl+;)">Red</button>
+            </div>
+
             <div style="flex-grow: 1; position: relative; overflow-y: auto; min-height: 0;">
                 <div id="view-pin-display" class="sb-input-area" style="overflow-y: visible; cursor: text;"
                     onclick="enableEditMode()" title="Click to edit"></div>
@@ -305,7 +360,11 @@
                 <input type="text" id="list-edit-name" class="form-input">
             </div>
 
-            <div class="form-group">
+            <div class="form-group" style="display: flex; gap: 20px; align-items: center;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                    <input type="checkbox" id="list-edit-visible" checked>
+                    Show Label
+                </label>
                 <label
                     style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--accent-gold);">
                     <input type="checkbox" id="list-edit-capital">
@@ -337,8 +396,16 @@
             </div>
 
             <div class="form-group">
-                <label class="form-label">Description <small style="color:#666; font-weight:normal;">(Ctrl+B for Bold,
-                        Ctrl+; for Red)</small></label>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                    <label class="form-label" style="margin-bottom: 0;">Description</label>
+                    <div class="fmt-toolbar">
+                        <button type="button" class="fmt-btn" onclick="formatField('list-edit-desc', '**', '**')"
+                            title="Bold (Ctrl+B)"><b>B</b></button>
+                        <button type="button" class="fmt-btn fmt-btn-red"
+                            onclick="formatField('list-edit-desc', '<r>', '</r>')"
+                            title="Red Text (Ctrl+;)">Red</button>
+                    </div>
+                </div>
                 <textarea id="list-edit-desc" class="form-input large-area" placeholder="Enter details..."></textarea>
             </div>
 

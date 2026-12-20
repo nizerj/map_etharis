@@ -8,6 +8,11 @@ let appState = {
     grid: {
         cols: 20,
         type: 'none' // 'hex', 'square', or 'none'
+    },
+    travelScale: {
+        distance: 24,
+        unit: 'mi',
+        pace: 'normal'
     }
 };
 
@@ -94,6 +99,13 @@ function applyTag(el, startTag, endTag) {
     el.selectionStart = el.selectionEnd = newCursorPos;
 }
 
+function formatField(fieldId, startTag, endTag) {
+    const el = document.getElementById(fieldId);
+    if (!el) return;
+    el.focus();
+    applyTag(el, startTag, endTag);
+}
+
 function formatText(text) {
     if (!text) return '<em>No description added.</em>';
     return text
@@ -122,14 +134,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         appState.mapImage = savedImage;
     }
 
-    // Ensure folders array exists if loading old data
+    // Ensure folders and travelScale exist if loading old data
     if (!appState.folders) {
         appState.folders = [];
     }
+    if (!appState.travelScale) {
+        appState.travelScale = { distance: 24, unit: 'mi', pace: 'normal' };
+    }
 
-    // Modal Close Logic (Esc Key & Outside Click)
+    // Modal & Quick Search Close Logic (Esc Key & Outside Click)
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeModals();
+        if (e.key === 'Escape') {
+            closeModals();
+            closeMapSearch();
+        }
+        // Quick search hotkey "/" when not typing in an input
+        if (e.key === '/' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+            const mapSection = document.getElementById('map-section');
+            if (mapSection && mapSection.classList.contains('active')) {
+                e.preventDefault();
+                openMapSearch();
+            }
+        }
     });
 
     window.addEventListener('click', (e) => {

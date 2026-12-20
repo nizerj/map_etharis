@@ -14,12 +14,16 @@ function openNoteModal(id) {
 
     displayBox.style.display = 'block';
     document.getElementById('edit-pin-desc').style.display = 'none';
+    const fmtBar = document.getElementById('view-pin-format-bar');
+    if (fmtBar) fmtBar.style.display = 'none';
 
     document.getElementById('modal-view-pin').classList.add('active');
 }
 
 function enableEditMode() {
     document.getElementById('view-pin-display').style.display = 'none';
+    const fmtBar = document.getElementById('view-pin-format-bar');
+    if (fmtBar) fmtBar.style.display = 'flex';
     const textArea = document.getElementById('edit-pin-desc');
     textArea.style.display = 'block';
     textArea.focus();
@@ -29,10 +33,12 @@ function savePinDetails() {
     const id = parseInt(document.getElementById('edit-pin-id').value);
     const desc = document.getElementById('edit-pin-desc').value;
 
-    updatePinData(id, null, desc, null);
+    updatePinData(id, null, desc, null, null, null);
 
     document.getElementById('view-pin-display').innerHTML = formatText(desc);
     document.getElementById('edit-pin-desc').style.display = 'none';
+    const fmtBar = document.getElementById('view-pin-format-bar');
+    if (fmtBar) fmtBar.style.display = 'none';
     document.getElementById('view-pin-display').style.display = 'block';
 
     showToast("Note Saved");
@@ -55,6 +61,7 @@ function openListEditModal(id) {
     document.getElementById('list-edit-name').value = pin.name;
     document.getElementById('list-edit-desc').value = pin.description || "";
     document.getElementById('list-edit-capital').checked = pin.isCapital || false;
+    document.getElementById('list-edit-visible').checked = pin.showLabel !== false;
 
     const currentSize = pin.size || 'big';
     const radios = document.getElementsByName('edit-pin-size');
@@ -70,9 +77,10 @@ function saveListDetails() {
     const name = document.getElementById('list-edit-name').value;
     const desc = document.getElementById('list-edit-desc').value;
     const isCap = document.getElementById('list-edit-capital').checked;
+    const showLabel = document.getElementById('list-edit-visible').checked;
     const size = document.querySelector('input[name="edit-pin-size"]:checked').value;
 
-    updatePinData(id, name, desc, isCap, size);
+    updatePinData(id, name, desc, isCap, size, showLabel);
     renderLocationsList();
     renderPins();
     closeModals();
@@ -90,13 +98,14 @@ function deletePinFromList() {
     }
 }
 
-function updatePinData(id, name, desc, isCap, size) {
+function updatePinData(id, name, desc, isCap, size, showLabel) {
     const pinIndex = appState.pins.findIndex(p => p.id === id);
     if (pinIndex > -1) {
         if (name) appState.pins[pinIndex].name = name;
         if (desc !== null) appState.pins[pinIndex].description = desc;
         if (isCap !== null) appState.pins[pinIndex].isCapital = isCap;
         if (size) appState.pins[pinIndex].size = size;
+        if (showLabel !== null && showLabel !== undefined) appState.pins[pinIndex].showLabel = showLabel;
         saveState();
     }
 }
@@ -107,8 +116,27 @@ function renderLocationsList() {
     if (!grid) return;
     grid.innerHTML = '';
 
+    const searchInput = document.getElementById('locations-search');
+    const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    const filteredPins = appState.pins.filter(pin => {
+        if (!query) return true;
+        return pin.name.toLowerCase().includes(query) ||
+            (pin.description && pin.description.toLowerCase().includes(query));
+    });
+
+    if (query && filteredPins.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'locations-empty';
+        empty.innerText = `No locations match "${searchInput.value.trim()}".`;
+        grid.appendChild(empty);
+        return;
+    }
+
     // 1. Render Folders
     appState.folders.forEach(folder => {
+        const hasMatches = filteredPins.some(p => p.folderId === folder.id);
+        if (query && !hasMatches) return;
+
         const folderEl = document.createElement('div');
         folderEl.className = 'folder-container';
 
@@ -116,8 +144,9 @@ function renderLocationsList() {
         folderEl.ondragleave = (e) => handleDragLeave(e, folderEl);
         folderEl.ondrop = (e) => handleFolderDrop(e, folder.id);
 
-        const arrowClass = folder.isCollapsed ? 'closed' : '';
-        const contentClass = folder.isCollapsed ? 'collapsed' : '';
+        const isCollapsed = query ? false : folder.isCollapsed;
+        const arrowClass = isCollapsed ? 'closed' : '';
+        const contentClass = isCollapsed ? 'collapsed' : '';
 
         folderEl.innerHTML = `
             <div class="folder-header" onclick="toggleFolder(${folder.id})">
@@ -147,7 +176,7 @@ function renderLocationsList() {
     grid.appendChild(rootEl);
 
     // 3. Render Pins
-    appState.pins.forEach(pin => {
+    filteredPins.forEach(pin => {
         const card = createPinCard(pin);
 
         if (pin.folderId && appState.folders.find(f => f.id === pin.folderId)) {
@@ -205,7 +234,13 @@ function createPinCard(pin) {
         : pin.name;
 
     card.innerHTML = `
-        <div class="loc-title">${titleHTML}</div>
+        <div class="loc-card-header">
+            <div class="loc-title">${titleHTML}</div>
+            <button type="button" class="btn-icon-sm loc-jump-btn" title="Jump to pin on map"
+                onclick="event.stopPropagation(); jumpToPin(${pin.id})">
+                <i class="ph ph-crosshair"></i>
+            </button>
+        </div>
         <div class="loc-coords">X: ${Math.round(pin.x)}% | Y: ${Math.round(pin.y)}%</div>
         <div class="loc-desc">${formatText(pin.description)}</div>
     `;

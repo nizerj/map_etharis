@@ -333,7 +333,7 @@ h1.page-title {
 }
 
 .pin-medium.is-capital::after {
-    font-size: 1px;
+    font-size: 7px;
     padding-top: 0;
 }
 
@@ -430,6 +430,213 @@ h1.page-title {
 .crosshair-mode,
 .measure-mode {
     cursor: crosshair !important;
+}
+
+.move-pins-mode .map-pin {
+    cursor: grab !important;
+    box-shadow: 0 0 8px var(--accent-gold);
+}
+
+.map-pin.is-dragging {
+    cursor: grabbing !important;
+    transform: translate(-50%, -50%) scale(1.4);
+    z-index: 250;
+}
+
+@keyframes pinPulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(197, 160, 89, 0.95), 0 0 12px var(--accent-gold);
+        transform: translate(-50%, -50%) scale(1.5);
+    }
+    50% {
+        box-shadow: 0 0 0 18px rgba(197, 160, 89, 0), 0 0 20px var(--accent-red-bright);
+        transform: translate(-50%, -50%) scale(1.8);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(197, 160, 89, 0), 0 0 5px #000;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+.map-pin.pin-pulse {
+    animation: pinPulse 0.9s ease-out 3;
+    z-index: 300;
+}
+
+.toolbar-select {
+    background: var(--bg-sidebar);
+    color: var(--text-light);
+    border: 1px solid var(--accent-red);
+    padding: 7px 8px;
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.toolbar-select:focus {
+    outline: none;
+    border-color: var(--accent-gold);
+}
+
+/* --- MAP QUICK SEARCH (/) --- */
+.map-quick-search {
+    display: none;
+    position: absolute;
+    top: 80px;
+    right: 20px;
+    z-index: 250;
+    width: 280px;
+    background: rgba(17, 15, 15, 0.95);
+    border: 1px solid var(--accent-gold);
+    border-radius: 6px;
+    padding: 8px 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    align-items: center;
+    gap: 8px;
+    color: var(--accent-gold);
+}
+
+.map-quick-search.active {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.map-quick-search input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--text-light);
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    outline: none;
+}
+
+.map-search-results {
+    width: 100%;
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 6px;
+    border-top: 1px solid #333;
+}
+
+.map-search-results:empty {
+    display: none;
+}
+
+.map-search-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--text-light);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.map-search-item:hover {
+    background: rgba(139, 0, 0, 0.25);
+    color: var(--accent-gold);
+}
+
+/* --- LOCATIONS HEADER & SEARCH --- */
+.locations-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-bottom: 2px solid var(--accent-red);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+}
+
+.locations-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.search-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.search-input-wrap i {
+    position: absolute;
+    left: 10px;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.search-input {
+    padding-left: 32px;
+    background: var(--bg-sidebar);
+    color: var(--text-light);
+    border-color: var(--sidebar-border);
+    min-width: 220px;
+}
+
+.search-input:focus {
+    outline: none;
+    border-color: var(--accent-gold);
+}
+
+.loc-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.loc-jump-btn {
+    flex-shrink: 0;
+    padding: 3px 6px;
+    font-size: 1rem;
+    color: #5c4033;
+}
+
+.loc-jump-btn:hover {
+    color: var(--accent-red);
+    background: rgba(139, 0, 0, 0.1);
+}
+
+.locations-empty {
+    color: var(--text-muted);
+    font-style: italic;
+    padding: 30px 0;
+    text-align: center;
+}
+
+/* --- FORMATTING TOOLBAR --- */
+.fmt-toolbar {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.fmt-btn {
+    background: rgba(0, 0, 0, 0.08);
+    border: 1px solid #8b2e2e;
+    color: var(--text-dark);
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+    padding: 3px 9px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.fmt-btn:hover {
+    background: rgba(139, 0, 0, 0.18);
+}
+
+.fmt-btn-red {
+    color: var(--accent-red);
+    font-weight: bold;
 }
 
 /* --- MAP TOOLBAR & FILTERS --- */
@@ -1024,7 +1231,20 @@ textarea.large-area {
     .map-toolbar {
         top: 60px;
         left: 10px;
-        right: auto;
+        right: 10px;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .map-quick-search {
+        top: 150px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+    }
+
+    .search-input {
+        min-width: 160px;
     }
 
     .modal-window,

@@ -17,6 +17,200 @@ let panStartY = 0;
 let scrollStartLeft = 0;
 let scrollStartTop = 0;
 
+let isMovePinsMode = false;
+let draggedPinId = null;
+let draggedPinEl = null;
+let draggedPinWrapper = null;
+let didDragPin = false;
+
+const TRAVEL_PACES = {
+    slow:    { label: 'Slow',    miPerDay: 18 },
+    normal:  { label: 'Normal',  miPerDay: 24 },
+    fast:    { label: 'Fast',    miPerDay: 30 },
+    mounted: { label: 'Mounted', miPerDay: 48 },
+    ship:    { label: 'Ship',    miPerDay: 72 }
+};
+
+function getTravelScale() {
+    if (!appState.travelScale) {
+        appState.travelScale = { distance: 24, unit: 'mi', pace: 'normal' };
+    }
+    return appState.travelScale;
+}
+
+function syncTravelScaleUI() {
+    const scale = getTravelScale();
+    const distInput = document.getElementById('scale-distance');
+    const unitSelect = document.getElementById('scale-unit');
+    const paceSelect = document.getElementById('travel-pace');
+
+    if (distInput) distInput.value = scale.distance;
+    if (unitSelect) unitSelect.value = scale.unit;
+    if (paceSelect) {
+        paceSelect.value = scale.pace;
+        const isKm = scale.unit === 'km';
+        Array.from(paceSelect.options).forEach(opt => {
+            const p = TRAVEL_PACES[opt.value];
+            if (!p) return;
+            const perDay = isKm ? Math.round(p.miPerDay * 1.60934) : p.miPerDay;
+            opt.textContent = `${p.label} (${perDay} ${scale.unit}/day)`;
+        });
+    }
+}
+
+function updateTravelScale() {
+    const distVal = parseFloat(document.getElementById('scale-distance').value);
+    const unit = document.getElementById('scale-unit').value || 'mi';
+    const scale = getTravelScale();
+    scale.distance = (distVal > 0) ? distVal : 24;
+    scale.unit = unit;
+    saveState();
+    syncTravelScaleUI();
+    showToast(`Scale: ${scale.distance} ${scale.unit} / cell`);
+}
+
+function updateTravelPace(pace) {
+    const scale = getTravelScale();
+    if (TRAVEL_PACES[pace]) {
+        scale.pace = pace;
+        saveState();
+        const p = TRAVEL_PACES[pace];
+        showToast(`Pace: ${p.label}`);
+    }
+}
+
+function formatTravelMeasure(cells) {
+    const scale = getTravelScale();
+    const paceObj = TRAVEL_PACES[scale.pace] || TRAVEL_PACES.normal;
+    const perDay = (scale.unit === 'km') ? (paceObj.miPerDay * 1.60934) : paceObj.miPerDay;
+    const distance = cells * scale.distance;
+    const days = distance / perDay;
+
+    const distText = Number.isInteger(distance) ? distance : distance.toFixed(1);
+    const dayVal = days < 10 ? days.toFixed(1).replace(/\.0$/, '') : Math.round(days);
+    const dayLabel = (parseFloat(dayVal) === 1) ? 'Day' : 'Days';
+    return `${dayVal} ${dayLabel} (${distText} ${scale.unit})`;
+}
+
+// --- MOVE PINS MODE ---
+function toggleMovePinsMode() {
+    isMovePinsMode = !isMovePinsMode;
+    const btn = document.getElementById('btn-move-pins');
+    const container = document.getElementById('map-section');
+
+    if (isMovePinsMode) {
+        if (isMeasureMode) toggleMeasureMode();
+        if (isPlacingPin) {
+            isPlacingPin = false;
+            container.classList.remove('crosshair-mode');
+        }
+        btn.classList.add('active-tool');
+        container.classList.add('move-pins-mode');
+        showToast("Move Pins Mode: Drag any pin to reposition");
+    } else {
+        btn.classList.remove('active-tool');
+        container.classList.remove('move-pins-mode');
+    }
+}
+
+// --- QUICK SEARCH & JUMP TO PIN ---
+function openMapSearch() {
+    const box = document.getElementById('map-quick-search');
+    const input = document.getElementById('map-search-input');
+    if (!box || !input) return;
+    box.classList.add('active');
+    input.value = '';
+    renderMapSearchResults('');
+    input.focus();
+}
+
+function closeMapSearch() {
+    const box = document.getElementById('map-quick-search');
+    if (box) box.classList.remove('active');
+}
+
+function renderMapSearchResults(query) {
+    const results = document.getElementById('map-search-results');
+    if (!results) return;
+    results.innerHTML = '';
+
+    const q = (query || '').trim().toLowerCase();
+    const matches = appState.pins.filter(p =>
+        !q || p.name.toLowerCase().includes(q) || (p.description && p.description.toLowerCase().includes(q))
+    );
+
+    if (matches.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'map-search-item';
+        empty.style.color = 'var(--text-muted)';
+        empty.style.cursor = 'default';
+        empty.innerText = 'No locations found';
+        results.appendChild(empty);
+        return;
+    }
+
+    matches.slice(0, 12).forEach(pin => {
+        const item = document.createElement('div');
+        item.className = 'map-search-item';
+        const icon = pin.isCapital ? '★ ' : (pin.size === 'quest' ? '◊ ' : (pin.size === 'region' ? '◯ ' : ''));
+        const nameSpan = document.createElement('span');
+        nameSpan.innerText = icon + pin.name;
+        const coordSpan = document.createElement('span');
+        coordSpan.style.color = 'var(--text-muted)';
+        coordSpan.style.fontSize = '0.75rem';
+        coordSpan.innerText = `${Math.round(pin.x)}%, ${Math.round(pin.y)}%`;
+        item.appendChild(nameSpan);
+        item.appendChild(coordSpan);
+        item.onclick = () => {
+            closeMapSearch();
+            jumpToPin(pin.id);
+        };
+        results.appendChild(item);
+    });
+}
+
+function jumpToPin(pinId) {
+    const pin = appState.pins.find(p => p.id === pinId);
+    if (!pin) return;
+
+    // Ensure its filter category is visible
+    if (pin.isCapital && !filterConfig.capitals) toggleFilter('capitals');
+    else if (pin.size === 'region' && !filterConfig.regions) toggleFilter('regions');
+    else if (pin.size === 'quest' && !filterConfig.quests) toggleFilter('quests');
+    else if (!pin.isCapital && pin.size !== 'region' && pin.size !== 'quest' && !filterConfig.places) toggleFilter('places');
+
+    switchTab('map');
+
+    const slider = document.getElementById('zoom-slider');
+    if (slider && parseInt(slider.value) < 120) {
+        slider.value = 120;
+        updateMapZoom(120);
+    }
+
+    setTimeout(() => {
+        const container = document.getElementById('map-section');
+        const layer = document.getElementById('pins-layer');
+        if (!container || !layer) return;
+
+        const targetX = layer.offsetLeft + (layer.offsetWidth * (pin.x / 100));
+        const targetY = layer.offsetTop + (layer.offsetHeight * (pin.y / 100));
+
+        container.scrollTo({
+            left: Math.max(0, targetX - container.clientWidth / 2),
+            top: Math.max(0, targetY - container.clientHeight / 2),
+            behavior: 'smooth'
+        });
+
+        const wrapper = layer.querySelector(`.map-pin-wrapper[data-pin-id="${pin.id}"]`);
+        const dot = wrapper ? wrapper.querySelector('.map-pin') : null;
+        if (dot) {
+            dot.classList.remove('pin-pulse');
+            void dot.offsetWidth; // restart animation
+            dot.classList.add('pin-pulse');
+        }
+    }, 80);
+}
+
 // --- MAP INITIALIZATION ---
 function initMapInterface() {
     const mapImg = document.getElementById('world-map');
@@ -43,6 +237,8 @@ function initMapInterface() {
 
         renderGrid();
     }
+
+    syncTravelScaleUI();
 
     const closeBtn = document.getElementById('setup-close-btn');
     if (closeBtn) closeBtn.style.display = 'block';
@@ -142,14 +338,47 @@ function initMapInteractions() {
 
                 const cols = appState.grid.cols || 20;
                 const hexWidth = rect.width / cols;
-                const days = Math.round(pixelDistance / hexWidth);
+                const cells = pixelDistance / hexWidth;
 
                 tooltip.style.left = (currentX + 15) + 'px';
                 tooltip.style.top = (currentY + 15) + 'px';
-                tooltip.innerText = days + (days === 1 ? " Day" : " Days");
+                tooltip.innerText = formatTravelMeasure(cells);
             } else if (isDraggingHexMeasure) {
                 hasMovedDuringMeasure = true;
                 addCellToMeasure(e);
+            }
+        });
+
+        // Pin dragging (global mousemove / mouseup)
+        window.addEventListener('mousemove', function (e) {
+            if (!draggedPinId || !draggedPinWrapper) return;
+            e.preventDefault();
+            didDragPin = true;
+
+            const rect = pinsLayer.getBoundingClientRect();
+            const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+            const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+
+            draggedPinWrapper.style.left = x + '%';
+            draggedPinWrapper.style.top = y + '%';
+
+            const pin = appState.pins.find(p => p.id === draggedPinId);
+            if (pin) {
+                pin.x = x;
+                pin.y = y;
+            }
+        });
+
+        window.addEventListener('mouseup', function () {
+            if (draggedPinId) {
+                if (draggedPinEl) draggedPinEl.classList.remove('is-dragging');
+                if (didDragPin) {
+                    saveState();
+                    showToast("Pin Moved");
+                }
+                draggedPinId = null;
+                draggedPinEl = null;
+                draggedPinWrapper = null;
             }
         });
 
@@ -200,6 +429,46 @@ function initMapInteractions() {
                 mapScrollContainer.style.cursor = '';
             }
         });
+
+        // Scroll-wheel zoom anchored toward cursor
+        mapScrollContainer.addEventListener('wheel', function (e) {
+            if (e.target.closest('.map-toolbar, .map-filters, .map-quick-search')) return;
+            const slider = document.getElementById('zoom-slider');
+            const layer = document.getElementById('pins-layer');
+            if (!slider || !layer) return;
+
+            e.preventDefault();
+
+            const minZoom = getFitToScreenZoom();
+            slider.min = minZoom;
+            const maxZoom = parseInt(slider.max) || 300;
+            const oldZoom = parseInt(slider.value) || 100;
+            const step = (e.deltaY < 0) ? 10 : -10;
+            const newZoom = Math.max(minZoom, Math.min(maxZoom, oldZoom + step));
+            if (newZoom === oldZoom) return;
+
+            const containerRect = mapScrollContainer.getBoundingClientRect();
+            const layerRect = layer.getBoundingClientRect();
+
+            // Cursor position relative to the map image (0..1)
+            const relX = (e.clientX - layerRect.left) / layerRect.width;
+            const relY = (e.clientY - layerRect.top) / layerRect.height;
+
+            // Cursor offset inside viewport
+            const viewX = e.clientX - containerRect.left;
+            const viewY = e.clientY - containerRect.top;
+
+            slider.value = newZoom;
+            updateMapZoom(newZoom);
+
+            // Re-center scroll so cursor stays over the same map point
+            requestAnimationFrame(() => {
+                const newLeft = layer.offsetLeft + (relX * layer.offsetWidth) - viewX;
+                const newTop = layer.offsetTop + (relY * layer.offsetHeight) - viewY;
+                mapScrollContainer.scrollLeft = Math.max(0, newLeft);
+                mapScrollContainer.scrollTop = Math.max(0, newTop);
+            });
+        }, { passive: false });
     }
 }
 
@@ -210,6 +479,7 @@ function toggleMeasureMode() {
     const container = document.getElementById('map-section');
 
     if (isMeasureMode) {
+        if (isMovePinsMode) toggleMovePinsMode();
         btn.classList.add('active-tool');
         container.classList.add('measure-mode');
 
@@ -325,8 +595,7 @@ function addCellToMeasure(e) {
     tooltip.style.left = (currentX + 15) + 'px';
     tooltip.style.top = (currentY + 15) + 'px';
 
-    const days = measurePathCells.length;
-    tooltip.innerText = days + (days === 1 ? " Day" : " Days");
+    tooltip.innerText = formatTravelMeasure(measurePathCells.length);
 }
 
 // --- FILTER TOGGLES ---
@@ -447,6 +716,9 @@ function enablePinPlacement() {
     if (isMeasureMode) {
         toggleMeasureMode();
     }
+    if (isMovePinsMode) {
+        toggleMovePinsMode();
+    }
 
     isPlacingPin = true;
     document.getElementById('map-section').classList.add('crosshair-mode');
@@ -475,6 +747,7 @@ function renderPins() {
 
         const wrapper = document.createElement('div');
         wrapper.className = 'map-pin-wrapper';
+        wrapper.dataset.pinId = pin.id;
         wrapper.style.left = pin.x + '%';
         wrapper.style.top = pin.y + '%';
 
@@ -483,7 +756,25 @@ function renderPins() {
         dot.className = `map-pin ${sizeClass}`;
 
         if (pin.isCapital) dot.classList.add('is-capital');
-        dot.onclick = (e) => { e.stopPropagation(); openNoteModal(pin.id); };
+        dot.onmousedown = (e) => {
+            if (e.button === 0 && (isMovePinsMode || e.shiftKey)) {
+                e.preventDefault();
+                e.stopPropagation();
+                draggedPinId = pin.id;
+                draggedPinEl = dot;
+                draggedPinWrapper = wrapper;
+                didDragPin = false;
+                dot.classList.add('is-dragging');
+            }
+        };
+        dot.onclick = (e) => {
+            e.stopPropagation();
+            if (didDragPin) {
+                didDragPin = false;
+                return;
+            }
+            if (!isMovePinsMode) openNoteModal(pin.id);
+        };
 
         if (pin.showLabel) {
             const label = document.createElement('div');
